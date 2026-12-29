@@ -15,44 +15,54 @@ enum StaffRole {
   KITCHEN
 }
 
-model Company {
-  id        String    @id @default(cuid())
-  name      String
-  gstin     String?
-  fssaiNo   String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+enum SaleUnit {
+  KG
+  PIECE
+}
 
-  outlets   Outlet[]
-  stations  Station[]
-  staff     Staff[]
+model Company {
+  id              String           @id @default(cuid())
+  name            String
+  gstin           String?
+  fssaiNo         String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  outlets         Outlet[]
+  stations        Station[]
+  staff           Staff[]
+  menuItems       MenuItem[]
+  outletItemRates OutletItemRate[]
+  collectionSlots CollectionSlot[]
 }
 
 model Outlet {
-  id        String    @id @default(cuid())
-  companyId String
-  name      String
-  address   String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id          String           @id @default(cuid())
+  companyId   String
+  name        String
+  address     String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
-  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  stations  Station[]
-  staff     Staff[]
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stations    Station[]
+  staff       Staff[]
+  outletRates OutletItemRate[]
 
   @@index([companyId])
 }
 
 model Station {
-  id        String    @id @default(cuid())
+  id        String     @id @default(cuid())
   companyId String
   outletId  String
   name      String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
 
-  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  outlet    Outlet    @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet    Outlet     @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  menuItems MenuItem[]
 
   @@index([companyId])
   @@index([outletId])
@@ -70,6 +80,58 @@ model Staff {
 
   company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   outlet    Outlet?   @relation(fields: [outletId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+}
+
+model MenuItem {
+  id             String           @id @default(cuid())
+  companyId      String
+  code           String           @unique // unique item code (no duplicates)
+  name           String
+  category       String           // SWEET | SAVOURY | BOX
+  gstPercent     Decimal          @default(5.0) // flat 5% GST only
+  avgWeightGrams Int?             // piece-to-kg conversion (e.g., Rosogolla = 40g)
+  isSeasonal     Boolean          @default(false)
+  availableFrom  DateTime?
+  availableTo    DateTime?
+  stationId      String?          // routed kitchen station
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  station        Station?         @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  outletRates    OutletItemRate[]
+
+  @@index([companyId])
+  @@index([stationId])
+}
+
+model OutletItemRate {
+  id        String   @id @default(cuid())
+  companyId String
+  outletId  String
+  itemId    String
+  saleUnit  SaleUnit // KG or PIECE
+  rate      Decimal  // separate price per unit per outlet
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet    Outlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  item      MenuItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([outletId, itemId, saleUnit])
+  @@index([companyId])
+}
+
+model CollectionSlot {
+  id           String  @id @default(cuid())
+  companyId    String
+  label        String  // e.g., "8–10 am", "4–6 pm"
+  startHour    Int     // 8, 10, 12, 14, 16, 18, 20
+  endHour      Int     // 10, 12, 14, 16, 18, 20, 22
+  festivalOnly Boolean @default(true)
+
+  company      Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId])
 }
