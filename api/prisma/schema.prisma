@@ -20,6 +20,19 @@ enum SaleUnit {
   PIECE
 }
 
+enum OrderChannel {
+  COUNTER
+  CAPTAIN
+  TABLE_QR
+  ORDER_DESK
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
 model Company {
   id              String           @id @default(cuid())
   name            String
@@ -34,6 +47,7 @@ model Company {
   menuItems       MenuItem[]
   outletItemRates OutletItemRate[]
   collectionSlots CollectionSlot[]
+  orders          Order[]
 }
 
 model Outlet {
@@ -48,6 +62,7 @@ model Outlet {
   stations    Station[]
   staff       Staff[]
   outletRates OutletItemRate[]
+  orders      Order[]
 
   @@index([companyId])
 }
@@ -102,6 +117,7 @@ model MenuItem {
   company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   station        Station?         @relation(fields: [stationId], references: [id], onDelete: SetNull)
   outletRates    OutletItemRate[]
+  orderItems     OrderItem[]
 
   @@index([companyId])
   @@index([stationId])
@@ -132,6 +148,46 @@ model CollectionSlot {
   festivalOnly Boolean @default(true)
 
   company      Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  orders       Order[]
 
   @@index([companyId])
+}
+
+model Order {
+  id               String          @id @default(cuid())
+  companyId        String
+  outletId         String
+  channel          OrderChannel
+  status           OrderStatus     @default(PENDING)
+  isFestivalOrder  Boolean         @default(false)
+  collectionSlotId String?
+  subtotal         Decimal
+  gstAmount        Decimal
+  totalAmount      Decimal
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  company          Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet           Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  collectionSlot   CollectionSlot? @relation(fields: [collectionSlotId], references: [id], onDelete: SetNull)
+  items            OrderItem[]
+
+  @@index([companyId])
+  @@index([outletId])
+}
+
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  itemId      String
+  saleUnit    SaleUnit
+  quantity    Decimal  // pieces (if PIECE) or kg (if KG, typed manually)
+  weightKg    Decimal  // actual kg or converted kg via avgWeightGrams
+  unitRate    Decimal  // looked up from OutletItemRate on server
+  lineTotal   Decimal
+
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item        MenuItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
 }

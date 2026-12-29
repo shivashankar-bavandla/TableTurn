@@ -27,3 +27,4 @@
 | 10 | Offline Billing | Bills are stored **locally** when offline and synced automatically when the connection returns. | Interim Assumption |
 | 11 | Seasonal Items | Items switch on and off automatically based on their **start and end dates**. | Interim Assumption |
 | 12 | Box Stock Deduction | Individual sweets are **deducted from tray stock** according to the box contents. | Interim Assumption |
+| 13 | Piece-Sold Item Without Average Weight | Block piece-to-kg conversion and reject piece-based stock deduction for any item that lacks a confirmed `avgWeightGrams` value (keep it flagged until Subrata Das confirms the weight, or sell by manual weight entry only). | Interim Assumption |
