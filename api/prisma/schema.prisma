@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StaffRole {
+  OWNER
+  MANAGER
+  CASHIER
+  CAPTAIN
+  KITCHEN
+}
+
+model Company {
+  id        String    @id @default(cuid())
+  name      String
+  gstin     String?
+  fssaiNo   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  outlets   Outlet[]
+  stations  Station[]
+  staff     Staff[]
+}
+
+model Outlet {
+  id        String    @id @default(cuid())
+  companyId String
+  name      String
+  address   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stations  Station[]
+  staff     Staff[]
+
+  @@index([companyId])
+}
+
+model Station {
+  id        String    @id @default(cuid())
+  companyId String
+  outletId  String
+  name      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet    Outlet    @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([outletId])
+}
+
+model Staff {
+  id        String    @id @default(cuid())
+  companyId String
+  outletId  String?
+  name      String
+  email     String    @unique
+  role      StaffRole
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet    Outlet?   @relation(fields: [outletId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+}
