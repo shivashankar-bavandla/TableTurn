@@ -18,6 +18,7 @@ enum StaffRole {
 enum SaleUnit {
   KG
   PIECE
+  THALI
 }
 
 enum OrderChannel {
@@ -100,24 +101,25 @@ model Staff {
 }
 
 model MenuItem {
-  id             String           @id @default(cuid())
-  companyId      String
-  code           String           @unique // unique item code (no duplicates)
-  name           String
-  category       String           // SWEET | SAVOURY | BOX
-  gstPercent     Decimal          @default(5.0) // flat 5% GST only
-  avgWeightGrams Int?             // piece-to-kg conversion (e.g., Rosogolla = 40g)
-  isSeasonal     Boolean          @default(false)
-  availableFrom  DateTime?
-  availableTo    DateTime?
-  stationId      String?          // routed kitchen station
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  id               String           @id @default(cuid())
+  companyId        String
+  code             String           @unique // unique item code (no duplicates)
+  name             String
+  category         String           // SWEET | SAVOURY | BOX | THALI
+  gstPercent       Decimal          @default(5.0) // flat 5% GST only
+  avgWeightGrams   Int?             // piece-to-kg conversion (e.g., Rosogolla = 40g)
+  isSeasonal       Boolean          @default(false)
+  isThaliEligible  Boolean          @default(false) // true for sweets allowed in Jamai Sasthi thali
+  availableFrom    DateTime?
+  availableTo      DateTime?
+  stationId        String?          // routed kitchen station
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
-  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  station        Station?         @relation(fields: [stationId], references: [id], onDelete: SetNull)
-  outletRates    OutletItemRate[]
-  orderItems     OrderItem[]
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  station          Station?         @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  outletRates      OutletItemRate[]
+  orderItems       OrderItem[]
 
   @@index([companyId])
   @@index([stationId])
@@ -128,7 +130,7 @@ model OutletItemRate {
   companyId String
   outletId  String
   itemId    String
-  saleUnit  SaleUnit // KG or PIECE
+  saleUnit  SaleUnit // KG, PIECE, or THALI
   rate      Decimal  // separate price per unit per outlet
 
   company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -177,17 +179,23 @@ model Order {
 }
 
 model OrderItem {
-  id          String   @id @default(cuid())
-  orderId     String
-  itemId      String
-  saleUnit    SaleUnit
-  quantity    Decimal  // pieces (if PIECE) or kg (if KG, typed manually)
-  weightKg    Decimal  // actual kg or converted kg via avgWeightGrams
-  unitRate    Decimal  // looked up from OutletItemRate on server
-  lineTotal   Decimal
+  id             String      @id @default(cuid())
+  orderId        String
+  itemId         String
+  saleUnit       SaleUnit
+  quantity       Decimal     // pieces (if PIECE), kg (if KG), or 1 (if THALI)
+  weightKg       Decimal     // actual kg or converted kg via avgWeightGrams
+  unitRate       Decimal     // looked up from OutletItemRate on server (0 for thali child sweets)
+  lineTotal      Decimal
+  isThali        Boolean     @default(false)
+  gstInclusive   Boolean     @default(false) // true for Jamai Sasthi Thali (Rs 650 incl. 5% GST)
+  thaliParentId  String?     // points to the parent thali OrderItem for the 8 selected sweets
 
-  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  item        MenuItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  order          Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item           MenuItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  thaliParent    OrderItem?  @relation("ThaliChildren", fields: [thaliParentId], references: [id], onDelete: Cascade)
+  thaliChildren  OrderItem[] @relation("ThaliChildren")
 
   @@index([orderId])
+  @@index([thaliParentId])
 }

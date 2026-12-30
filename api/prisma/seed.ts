@@ -54,7 +54,7 @@ async function main() {
   for (const s of sweets) {
     const item = await prisma.menuItem.upsert({
       where: { code: s.code },
-      update: {},
+      update: { isThaliEligible: true },
       create: {
         companyId: company.id,
         code: s.code,
@@ -62,6 +62,7 @@ async function main() {
         category: 'SWEET',
         gstPercent: 5.0,
         avgWeightGrams: s.avgWeightGrams,
+        isThaliEligible: true,
         stationId: sweetStation.id,
       },
     });
@@ -75,6 +76,35 @@ async function main() {
       skipDuplicates: true,
     });
   }
+
+  // 4b. CR-02: Jamai Sasthi Custom Thali (any 8 sweets for flat Rs 650 incl. 5% GST)
+  const thaliItem = await prisma.menuItem.upsert({
+    where: { code: 'THALI-JS-08' },
+    update: {},
+    create: {
+      companyId: company.id,
+      code: 'THALI-JS-08',
+      name: 'Jamai Sasthi Custom Thali (8 Sweets)',
+      category: 'THALI',
+      gstPercent: 5.0,
+      isSeasonal: true,
+      isThaliEligible: false,
+      stationId: sweetStation.id,
+    },
+  });
+
+  await prisma.outletItemRate.createMany({
+    data: [
+      {
+        companyId: company.id,
+        outletId: outlet.id,
+        itemId: thaliItem.id,
+        saleUnit: SaleUnit.THALI,
+        rate: 650.0,
+      },
+    ],
+    skipDuplicates: true,
+  });
 
   // 5. Festival-only 2-hour collection slots (8 AM to 10 PM)
   const slots = [
@@ -97,7 +127,7 @@ async function main() {
     })),
   });
 
-  console.log('PASS: Seeded Mishti Ghar menu, dual-unit rates, and festival collection slots.');
+  console.log('PASS: Seeded Mishti Ghar menu, dual-unit rates, Jamai Sasthi thali, and festival collection slots.');
 }
 
 main()
