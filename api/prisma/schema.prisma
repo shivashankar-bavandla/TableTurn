@@ -1,0 +1,201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StaffRole {
+  OWNER
+  MANAGER
+  CASHIER
+  CAPTAIN
+  KITCHEN
+}
+
+enum SaleUnit {
+  KG
+  PIECE
+  THALI
+}
+
+enum OrderChannel {
+  COUNTER
+  CAPTAIN
+  TABLE_QR
+  ORDER_DESK
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+model Company {
+  id              String           @id @default(cuid())
+  name            String
+  gstin           String?
+  fssaiNo         String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  outlets         Outlet[]
+  stations        Station[]
+  staff           Staff[]
+  menuItems       MenuItem[]
+  outletItemRates OutletItemRate[]
+  collectionSlots CollectionSlot[]
+  orders          Order[]
+}
+
+model Outlet {
+  id          String           @id @default(cuid())
+  companyId   String
+  name        String
+  address     String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stations    Station[]
+  staff       Staff[]
+  outletRates OutletItemRate[]
+  orders      Order[]
+
+  @@index([companyId])
+}
+
+model Station {
+  id        String     @id @default(cuid())
+  companyId String
+  outletId  String
+  name      String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet    Outlet     @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  menuItems MenuItem[]
+
+  @@index([companyId])
+  @@index([outletId])
+}
+
+model Staff {
+  id        String    @id @default(cuid())
+  companyId String
+  outletId  String?
+  name      String
+  email     String    @unique
+  role      StaffRole
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet    Outlet?   @relation(fields: [outletId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+}
+
+model MenuItem {
+  id               String           @id @default(cuid())
+  companyId        String
+  code             String           @unique // unique item code (no duplicates)
+  name             String
+  category         String           // SWEET | SAVOURY | BOX | THALI
+  gstPercent       Decimal          @default(5.0) // flat 5% GST only
+  avgWeightGrams   Int?             // piece-to-kg conversion (e.g., Rosogolla = 40g)
+  isSeasonal       Boolean          @default(false)
+  isThaliEligible  Boolean          @default(false) // true for sweets allowed in Jamai Sasthi thali
+  availableFrom    DateTime?
+  availableTo      DateTime?
+  stationId        String?          // routed kitchen station
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  station          Station?         @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  outletRates      OutletItemRate[]
+  orderItems       OrderItem[]
+
+  @@index([companyId])
+  @@index([stationId])
+}
+
+model OutletItemRate {
+  id        String   @id @default(cuid())
+  companyId String
+  outletId  String
+  itemId    String
+  saleUnit  SaleUnit // KG, PIECE, or THALI
+  rate      Decimal  // separate price per unit per outlet
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet    Outlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  item      MenuItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([outletId, itemId, saleUnit])
+  @@index([companyId])
+}
+
+model CollectionSlot {
+  id           String  @id @default(cuid())
+  companyId    String
+  label        String  // e.g., "8–10 am", "4–6 pm"
+  startHour    Int     // 8, 10, 12, 14, 16, 18, 20
+  endHour      Int     // 10, 12, 14, 16, 18, 20, 22
+  festivalOnly Boolean @default(true)
+
+  company      Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  orders       Order[]
+
+  @@index([companyId])
+}
+
+model Order {
+  id               String          @id @default(cuid())
+  companyId        String
+  outletId         String
+  channel          OrderChannel
+  status           OrderStatus     @default(PENDING)
+  isFestivalOrder  Boolean         @default(false)
+  collectionSlotId String?
+  subtotal         Decimal
+  gstAmount        Decimal
+  totalAmount      Decimal
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  company          Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet           Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  collectionSlot   CollectionSlot? @relation(fields: [collectionSlotId], references: [id], onDelete: SetNull)
+  items            OrderItem[]
+
+  @@index([companyId])
+  @@index([outletId])
+}
+
+model OrderItem {
+  id             String      @id @default(cuid())
+  orderId        String
+  itemId         String
+  saleUnit       SaleUnit
+  quantity       Decimal     // pieces (if PIECE), kg (if KG), or 1 (if THALI)
+  weightKg       Decimal     // actual kg or converted kg via avgWeightGrams
+  unitRate       Decimal     // looked up from OutletItemRate on server (0 for thali child sweets)
+  lineTotal      Decimal
+  isThali        Boolean     @default(false)
+  gstInclusive   Boolean     @default(false) // true for Jamai Sasthi Thali (Rs 650 incl. 5% GST)
+  thaliParentId  String?     // points to the parent thali OrderItem for the 8 selected sweets
+
+  order          Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item           MenuItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  thaliParent    OrderItem?  @relation("ThaliChildren", fields: [thaliParentId], references: [id], onDelete: Cascade)
+  thaliChildren  OrderItem[] @relation("ThaliChildren")
+
+  @@index([orderId])
+  @@index([thaliParentId])
+}
